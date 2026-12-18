@@ -2,7 +2,13 @@ import argparse
 import asyncio
 import unittest
 
+from fastapi.testclient import TestClient
+
+from backend.app.main import app
 from backend.app.workload import handle_request, run_benchmark
+
+
+client = TestClient(app)
 
 
 class WorkloadTests(unittest.TestCase):
@@ -24,6 +30,25 @@ class WorkloadTests(unittest.TestCase):
 
         with self.assertRaises(argparse.ArgumentTypeError):
             _positive_int("0")
+
+    def test_fastapi_health_endpoint(self) -> None:
+        response = client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_fastapi_block_endpoint_reports_delay(self) -> None:
+        response = client.get("/block", params={"blocking_ms": 20})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["blocking_ms"], 20)
+        self.assertGreaterEqual(response.json()["elapsed_ms"], 20)
+
+    def test_fastapi_block_endpoint_rejects_out_of_range_delay(self) -> None:
+        for blocking_ms in (-1, 2001):
+            with self.subTest(blocking_ms=blocking_ms):
+                response = client.get(
+                    "/block", params={"blocking_ms": blocking_ms}
+                )
+                self.assertEqual(response.status_code, 422)
 
 
 if __name__ == "__main__":
