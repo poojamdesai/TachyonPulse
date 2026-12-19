@@ -50,6 +50,19 @@ class WorkloadTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 422)
 
+    def test_fastapi_diagnostics_reports_blocking_endpoint_stall(self) -> None:
+        with TestClient(app) as lifespan_client:
+            response = lifespan_client.get(
+                "/block", params={"blocking_ms": 50}
+            )
+            self.assertEqual(response.status_code, 200)
+
+            diagnostics = lifespan_client.get("/diagnostics/event-loop")
+
+        self.assertEqual(diagnostics.status_code, 200)
+        self.assertGreaterEqual(diagnostics.json()["event_count"], 1)
+        self.assertGreaterEqual(diagnostics.json()["last_blocker_ms"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()

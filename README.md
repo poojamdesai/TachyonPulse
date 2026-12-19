@@ -51,10 +51,14 @@ In another terminal, check the health endpoint and trigger the known blocker:
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
 Invoke-RestMethod 'http://127.0.0.1:8000/block?blocking_ms=50'
+Invoke-RestMethod http://127.0.0.1:8000/diagnostics/event-loop
 ```
 
 The blocker duration is limited to 0–2000 ms. Keep this development target
-bound to localhost; it is not intended for public or production exposure.
+bound to localhost; it is not intended for public or production exposure. The
+diagnostics endpoint reports event-loop scheduling delays above a 20 ms
+threshold. It detects loop stalls, but does not yet identify the coroutine or
+function responsible.
 
 ## Run tests
 

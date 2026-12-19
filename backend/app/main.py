@@ -1,10 +1,29 @@
 """Local FastAPI workload target for profiling experiments."""
 
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from typing import AsyncGenerator
+
 from fastapi import FastAPI, Query
 
+from backend.app.monitoring.event_loop import EventLoopBlockerDetector
 from backend.app.workload import handle_request
 
-app = FastAPI(title="TachyonPulse Workload")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    detector = EventLoopBlockerDetector()
+    app.state.event_loop_detector = detector
+    monitor_task = asyncio.create_task(detector.monitor())
+    try:
+        yield
+    finally:
+        monitor_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await monitor_task
+
+
+app = FastAPI(title="TachyonPulse Workload", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -20,4 +39,15 @@ async def block(
     return {
         "blocking_ms": blocking_ms,
         "elapsed_ms": elapsed_seconds * 1000,
+    }
+
+
+@app.get("/diagnostics/event-loop")
+async def event_loop_diagnostics() -> dict[str, int | float]:
+    detector: EventLoopBlockerDetector = app.state.event_loop_detector
+    return {
+        "threshold_ms": detector.threshold_seconds * 1000,
+        "event_count": detector.event_count,
+        "last_blocker_ms": detector.last_blocker_ms,
+        "max_blocker_ms": detector.max_blocker_ms,
     }
