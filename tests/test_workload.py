@@ -62,6 +62,10 @@ class WorkloadTests(unittest.TestCase):
         self.assertEqual(diagnostics.status_code, 200)
         self.assertGreaterEqual(diagnostics.json()["event_count"], 1)
         self.assertGreaterEqual(diagnostics.json()["last_blocker_ms"], 20)
+        recent_events = diagnostics.json()["recent_events"]
+        self.assertTrue(recent_events)
+        self.assertIn("timestamp", recent_events[-1])
+        self.assertIn("lag_ms", recent_events[-1])
 
 
 if __name__ == "__main__":

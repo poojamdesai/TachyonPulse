@@ -23,6 +23,11 @@ class EventLoopBlockerDetectorTests(unittest.TestCase):
         self.assertGreaterEqual(detector.event_count, 1)
         self.assertGreaterEqual(detector.last_blocker_ms, 10)
         self.assertGreaterEqual(detector.max_blocker_ms, detector.last_blocker_ms)
+        self.assertTrue(detector.recent_events)
+        self.assertGreaterEqual(
+            detector.recent_events[-1]["lag_ms"], detector.threshold_seconds * 1000
+        )
+        self.assertGreater(detector.recent_events[-1]["timestamp"], 0)
 
     def test_rejects_non_positive_threshold_or_interval(self) -> None:
         with self.assertRaises(ValueError):

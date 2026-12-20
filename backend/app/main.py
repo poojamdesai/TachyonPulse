@@ -43,11 +43,14 @@ async def block(
 
 
 @app.get("/diagnostics/event-loop")
-async def event_loop_diagnostics() -> dict[str, int | float]:
+async def event_loop_diagnostics() -> dict[
+    str, int | float | list[dict[str, float]]
+]:
     detector: EventLoopBlockerDetector = app.state.event_loop_detector
     return {
         "threshold_ms": detector.threshold_seconds * 1000,
         "event_count": detector.event_count,
         "last_blocker_ms": detector.last_blocker_ms,
         "max_blocker_ms": detector.max_blocker_ms,
+        "recent_events": list(detector.recent_events),
     }

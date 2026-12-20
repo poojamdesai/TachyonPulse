@@ -1,6 +1,8 @@
 """Low-overhead event-loop lag detector for the local profiling target."""
 
 import asyncio
+import time
+from collections import deque
 
 
 class EventLoopBlockerDetector:
@@ -15,6 +17,7 @@ class EventLoopBlockerDetector:
         self.event_count = 0
         self.last_blocker_ms = 0.0
         self.max_blocker_ms = 0.0
+        self.recent_events: deque[dict[str, float]] = deque(maxlen=50)
 
     async def monitor(self) -> None:
         loop = asyncio.get_running_loop()
@@ -30,6 +33,9 @@ class EventLoopBlockerDetector:
                 self.event_count += 1
                 self.last_blocker_ms = lag_ms
                 self.max_blocker_ms = max(self.max_blocker_ms, lag_ms)
+                self.recent_events.append(
+                    {"timestamp": time.time(), "lag_ms": lag_ms}
+                )
 
             next_tick += self.interval_seconds
             if next_tick <= observed_at:
