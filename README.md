@@ -67,6 +67,21 @@ coroutine or function responsible.
 python -m unittest discover -s tests -v
 ```
 
+## Folded-stack compilation
+
+Raw root-to-leaf frame sequences can be converted to the folded-stack format
+used by common flamegraph tools:
+
+```python
+from backend.app.analyzer.folded import compile_folded_stacks
+
+folded = compile_folded_stacks([
+    ["uvicorn", "route", "json.loads"],
+    ["uvicorn", "route", "json.loads"],
+])
+# uvicorn;route;json.loads 2
+```
+
 ## Current limitations
 
 - The benchmark and FastAPI target are local test workloads, not a substitute
