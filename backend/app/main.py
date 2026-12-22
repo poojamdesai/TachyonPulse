@@ -5,7 +5,10 @@ from contextlib import asynccontextmanager, suppress
 from typing import AsyncGenerator
 
 from fastapi import FastAPI, Query
+from fastapi.responses import PlainTextResponse
 
+from backend.app.analyzer.snapshot import SnapshotStore
+from backend.app.analyzer.folded import compile_folded_stacks
 from backend.app.monitoring.event_loop import EventLoopBlockerDetector
 from backend.app.workload import handle_request
 
@@ -13,6 +16,7 @@ from backend.app.workload import handle_request
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     detector = EventLoopBlockerDetector()
+    app.state.snapshot_store = SnapshotStore()
     app.state.event_loop_detector = detector
     monitor_task = asyncio.create_task(detector.monitor())
     try:
@@ -54,3 +58,67 @@ async def event_loop_diagnostics() -> dict[
         "max_blocker_ms": detector.max_blocker_ms,
         "recent_events": list(detector.recent_events),
     }
+
+
+@app.post("/snapshots")
+async def create_snapshot(
+    label: str = Query(default="Profile snapshot", max_length=100),
+) -> dict[str, str | float]:
+    store: SnapshotStore = app.state.snapshot_store
+    folded_stacks = compile_folded_stacks(
+        [
+            ["uvicorn", "route", "handle_request", "time.sleep"],
+            ["uvicorn", "route", "handle_request", "time.sleep"],
+            ["uvicorn", "route", "health"],
+        ]
+    )
+    snapshot = store.create(label, folded_stacks)
+    return {
+        "id": snapshot.id,
+        "created_at": snapshot.created_at,
+        "label": snapshot.label,
+    }
+
+
+@app.get("/snapshots")
+async def list_snapshots() -> list[dict[str, str | float]]:
+    store: SnapshotStore = app.state.snapshot_store
+    return [
+        {
+            "id": snapshot.id,
+            "created_at": snapshot.created_at,
+            "label": snapshot.label,
+        }
+        for snapshot in store.list()
+    ]
+
+
+@app.get("/snapshots/{snapshot_id}")
+async def get_snapshot(snapshot_id: str) -> dict[str, str | float]:
+    store: SnapshotStore = app.state.snapshot_store
+    snapshot = store.get(snapshot_id)
+    if snapshot is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    return {
+        "id": snapshot.id,
+        "created_at": snapshot.created_at,
+        "label": snapshot.label,
+        "folded_stacks": snapshot.folded_stacks,
+    }
+
+
+@app.get("/snapshots/{snapshot_id}/folded")
+async def export_snapshot(snapshot_id: str) -> PlainTextResponse:
+    store: SnapshotStore = app.state.snapshot_store
+    snapshot = store.get(snapshot_id)
+    if snapshot is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    return PlainTextResponse(
+        snapshot.folded_stacks,
+        media_type="text/plain",
+        headers={"Content-Disposition": f'attachment; filename="{snapshot_id}.folded"'},
+    )

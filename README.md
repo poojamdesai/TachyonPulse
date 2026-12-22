@@ -61,6 +61,22 @@ threshold and keeps the 50 most recent events with their wall-clock timestamps
 and measured lag. It detects loop stalls, but does not yet identify the
 coroutine or function responsible.
 
+## Snapshot API
+
+Create and inspect local in-memory profile snapshots:
+
+```powershell
+$snapshot = Invoke-RestMethod `
+  -Method Post `
+  -Uri 'http://127.0.0.1:8000/snapshots?label=Baseline'
+Invoke-RestMethod "http://127.0.0.1:8000/snapshots/$($snapshot.id)"
+Invoke-WebRequest "http://127.0.0.1:8000/snapshots/$($snapshot.id)/folded" `
+  -OutFile "$($snapshot.id).folded"
+```
+
+Snapshots are demonstration data backed by memory; they are not generated from
+real process samples and disappear when the server restarts.
+
 ## Run tests
 
 ```powershell

@@ -67,6 +67,31 @@ class WorkloadTests(unittest.TestCase):
         self.assertIn("timestamp", recent_events[-1])
         self.assertIn("lag_ms", recent_events[-1])
 
+    def test_snapshot_api_create_get_list_and_export(self) -> None:
+        with TestClient(app) as lifespan_client:
+            created = lifespan_client.post(
+                "/snapshots", params={"label": "Baseline"}
+            )
+            self.assertEqual(created.status_code, 200)
+            snapshot_id = created.json()["id"]
+
+            listed = lifespan_client.get("/snapshots")
+            self.assertEqual(listed.status_code, 200)
+            self.assertEqual(listed.json()[0]["label"], "Baseline")
+
+            fetched = lifespan_client.get(f"/snapshots/{snapshot_id}")
+            self.assertEqual(fetched.status_code, 200)
+            self.assertIn("time.sleep", fetched.json()["folded_stacks"])
+
+            exported = lifespan_client.get(
+                f"/snapshots/{snapshot_id}/folded"
+            )
+            self.assertEqual(exported.status_code, 200)
+            self.assertIn("Content-Disposition", exported.headers)
+
+            missing = lifespan_client.get("/snapshots/not-found")
+            self.assertEqual(missing.status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
