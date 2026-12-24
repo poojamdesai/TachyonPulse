@@ -1,108 +1,124 @@
 # TachyonPulse
 
 TachyonPulse is an experimental Python profiling project focused on diagnosing
-latency in asynchronous services. The first milestone is deliberately small:
-create a repeatable asyncio workload with a known synchronous blocker, measure
-its unprofiled latency, and verify the behavior with tests.
+latency in asynchronous services. It provides a reproducible asyncio workload,
+a live event-loop stall detector with culprit stack capture, an in-process
+statistical sampling profiler, flamegraph/hotspot/diff analyzers, and an
+in-memory FastAPI backend.
 
-## Day 1 scope
+## Architecture
 
-- The benchmark core uses the Python standard library; the local HTTP target
-  uses FastAPI.
-- A nested async call deliberately runs a synchronous `time.sleep()` to model
-  work that blocks an event loop.
-- The benchmark reports request throughput and p50/p99 latency. Its output is
-  a local baseline, not a production performance claim.
-- No PID attachment, production inspection, or zero-overhead claim is
-  implemented yet.
+- `backend/app/workload.py` — Reproducible nested asyncio workload with a
+  deliberate synchronous `time.sleep()` blocker and CLI latency benchmark.
+- `backend/app/profiler/` — In-process background-thread sampling profiler
+  (`InProcessSamplingProfiler`) using `sys._current_frames()`, asyncio task
+  stack inspection (`inspect_asyncio_tasks`), and an explicit
+  `ExternalPidProfiler` stub for future Python 3.15+ / Tachyon attachment.
+- `backend/app/monitoring/event_loop.py` — `EventLoopBlockerDetector` with a
+  lightweight watchdog thread that captures the blocked event-loop thread's
+  stack frame during stalls above the configured threshold, plus blocker
+  grouping and reset support.
+- `backend/app/analyzer/` — Folded-stack compilation, parsing, nested
+  flamegraph JSON tree generation, hotspot ranking, profile diffing, and the
+  thread-safe in-memory `SnapshotStore`.
+- `backend/app/config.py` — `Settings` loaded from `TACHYONPULSE_*`
+  environment variables (stall thresholds, monitor/sampling intervals, store
+  limits, and CORS origins).
+- `backend/app/schemas.py` — Pydantic v2 request and response models for all
+  endpoints.
+- `backend/app/main.py` — FastAPI app factory (`create_app`) and module-level
+  `app` instance.
 
 ## Requirements
 
-- Python 3.10 or newer for the initial asyncio workload and tests.
-- Install the API and test dependencies with
-  `python -m pip install -r backend/requirements.txt`.
+- Python 3.10 or newer (tested on Python 3.12).
+- Install the API and test dependencies with:
+  ```bash
+  python -m pip install -r backend/requirements.txt
+  ```
 - Python 3.15 is **not installed in the current development environment**.
-  The advertised Tachyon/PID attachment workflow and its exact API therefore
-  remain unverified. Confirm the API and supported platforms before making
-  them a project dependency.
+  External PID / Tachyon attachment therefore remains unimplemented and
+  unverified; `GET /profiler/capabilities` reports this status honestly.
 
-## Run the workload and baseline
+## Run the workload benchmark CLI
 
 From the repository root:
 
-```powershell
+```bash
 python -m backend.app.workload --requests 100 --concurrency 10 --blocking-ms 50
 ```
 
-The workload runs in-process and does not start a network service. Its
-benchmark is intentionally simple: every request incurs the configured
-blocking delay, making the event-loop impact reproducible.
+## Run the FastAPI backend
 
-## Run the FastAPI target
+Start the local-only server:
 
-Start the local-only test target:
-
-```powershell
+```bash
 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-In another terminal, check the health endpoint and trigger the known blocker:
+Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs`. Keep
+this development target bound to localhost; it is not intended for public or
+production exposure.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/health
-Invoke-RestMethod 'http://127.0.0.1:8000/block?blocking_ms=50'
-Invoke-RestMethod http://127.0.0.1:8000/diagnostics/event-loop
-```
+### Environment configuration
 
-The blocker duration is limited to 0–2000 ms. Keep this development target
-bound to localhost; it is not intended for public or production exposure. The
-diagnostics endpoint reports event-loop scheduling delays above a 20 ms
-threshold and keeps the 50 most recent events with their wall-clock timestamps
-and measured lag. It detects loop stalls, but does not yet identify the
-coroutine or function responsible.
+All settings are optional and read from `TACHYONPULSE_*` environment variables:
 
-## Snapshot API
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TACHYONPULSE_STALL_THRESHOLD_MS` | `20` | Minimum scheduling lag recorded as a stall |
+| `TACHYONPULSE_MONITOR_INTERVAL_MS` | `5` | Event-loop monitor tick interval |
+| `TACHYONPULSE_MAX_STALL_EVENTS` | `50` | Maximum recent stall events retained in memory |
+| `TACHYONPULSE_CAPTURE_STALL_STACKS` | `true` | Capture culprit stack trace via watchdog during stalls |
+| `TACHYONPULSE_MAX_SNAPSHOTS` | `100` | Maximum snapshots retained in memory |
+| `TACHYONPULSE_SAMPLING_INTERVAL_MS` | `10` | Default profiler sampling interval |
+| `TACHYONPULSE_MAX_SAMPLES` | `20000` | Default maximum buffered samples per session |
+| `TACHYONPULSE_CORS_ORIGINS` | `localhost:3000,127.0.0.1:3000,localhost:5173,127.0.0.1:5173` | Comma-separated allowed CORS origins |
 
-Create and inspect local in-memory profile snapshots:
+## API endpoints
 
-```powershell
-$snapshot = Invoke-RestMethod `
-  -Method Post `
-  -Uri 'http://127.0.0.1:8000/snapshots?label=Baseline'
-Invoke-RestMethod "http://127.0.0.1:8000/snapshots/$($snapshot.id)"
-Invoke-WebRequest "http://127.0.0.1:8000/snapshots/$($snapshot.id)/folded" `
-  -OutFile "$($snapshot.id).folded"
-```
+### Workload & benchmarks
+- `GET /health` — Health check (`{"status": "ok"}`).
+- `GET /block?blocking_ms=50` — Trigger a deliberate synchronous blocker (0–2000 ms).
+- `POST /benchmark` — Run a concurrent in-process benchmark (`profile: true` automatically captures a snapshot).
 
-Snapshots are demonstration data backed by memory; they are not generated from
-real process samples and disappear when the server restarts.
+### Event-loop diagnostics
+- `GET /diagnostics/event-loop` — Stall counters, recent stall events (including captured `top_frame` and `stack` when available), and `top_blockers` summary.
+- `POST /diagnostics/event-loop/reset` — Clear stall metrics and history.
+
+### Profiler control & live tasks
+- `GET /profiler/capabilities` — Runtime Python version, active backend, and external PID support status.
+- `GET /profiler/status` — Current sampling session status.
+- `POST /profiler/start` — Start continuous in-process sampling of the event-loop thread.
+- `POST /profiler/stop?save_snapshot=true` — Stop sampling and optionally store the capture as a snapshot.
+- `POST /profiler/capture` — Run a bounded non-blocking timed capture and return the saved snapshot.
+- `GET /profiler/tasks` — Inspect live `asyncio` tasks and their current coroutine stacks.
+
+### Snapshots & analysis (in-memory)
+- `POST /snapshots` — Create a snapshot from explicit JSON `folded_stacks`/`samples`, active profiler samples, recent stall stacks, or fallback demo data when nothing has been captured yet. The response `source` field indicates which source was used (`custom`, `profiler`, `stall_history`, or `demo`).
+- `GET /snapshots` — List snapshot summaries (newest first).
+- `GET /snapshots/{snapshot_id}` — Fetch full snapshot detail including folded stacks and metadata.
+- `PATCH /snapshots/{snapshot_id}` — Rename a snapshot.
+- `DELETE /snapshots/{snapshot_id}` — Delete a snapshot.
+- `GET /snapshots/{snapshot_id}/folded` — Export raw folded-stack text download.
+- `GET /snapshots/{snapshot_id}/flamegraph` — Nested JSON tree (`name`, `value`, `self_value`, `children`) for flamegraph UI rendering.
+- `GET /snapshots/{snapshot_id}/hotspots?limit=20` — Top frames ranked by self and inclusive sample counts/percentages.
+- `GET /snapshots/{baseline_id}/diff/{target_id}` — Compare two snapshots by stack and leaf-frame deltas.
 
 ## Run tests
 
-```powershell
+```bash
+python -m compileall -q backend tests
 python -m unittest discover -s tests -v
-```
-
-## Folded-stack compilation
-
-Raw root-to-leaf frame sequences can be converted to the folded-stack format
-used by common flamegraph tools:
-
-```python
-from backend.app.analyzer.folded import compile_folded_stacks
-
-folded = compile_folded_stacks([
-    ["uvicorn", "route", "json.loads"],
-    ["uvicorn", "route", "json.loads"],
-])
-# uvicorn;route;json.loads 2
 ```
 
 ## Current limitations
 
-- The benchmark and FastAPI target are local test workloads, not a substitute
-  for representative production load testing.
-- Sampling a process from outside that process, reconstructing suspended
-  coroutine chains, and measuring profiler overhead are future milestones.
-- Test only against processes you own or are authorized to inspect. Any later
-  PID attachment feature must document platform and permission requirements.
+- Snapshots and stall history are stored **in memory** and are cleared when the
+  server restarts.
+- In-process sampling uses `sys._current_frames()` on the event-loop thread, so
+  it adds small background-thread overhead and observes Python frames (C
+  builtins such as `time.sleep` appear under their Python caller frame).
+- Out-of-process PID attachment, zero-overhead claims, and Python 3.15 Tachyon
+  integration are not implemented yet. Test only against processes you own or
+  are authorized to inspect.
