@@ -3,6 +3,7 @@ import unittest
 from backend.app.analyzer import (
     SnapshotStore,
     build_flamegraph_tree,
+    build_speedscope_profile,
     compile_folded_stacks,
     count_samples,
     diff_folded_stacks,
@@ -112,6 +113,32 @@ class AnalyzerTests(unittest.TestCase):
             SnapshotStore(max_snapshots=0)
         with self.assertRaises(ValueError):
             store.update_label(third.id, "   ")
+
+    def test_build_speedscope_profile_formats_frames_and_weights(self) -> None:
+        folded = "main;handler;sleep 3\nmain;health 2"
+        payload = build_speedscope_profile(
+            folded,
+            name="Test Profile",
+            sampling_interval_ms=5.0,
+        )
+        self.assertEqual(
+            payload["$schema"],
+            "https://www.speedscope.app/file-format-schema.json",
+        )
+        self.assertEqual(payload["exporter"], "TachyonPulse")
+        frame_names = [item["name"] for item in payload["shared"]["frames"]]
+        self.assertEqual(frame_names, ["main", "handler", "sleep", "health"])
+        profile = payload["profiles"][0]
+        self.assertEqual(profile["type"], "sampled")
+        self.assertEqual(profile["unit"], "milliseconds")
+        self.assertEqual(profile["samples"], [[0, 1, 2], [0, 3]])
+        self.assertEqual(profile["weights"], [15.0, 10.0])
+        self.assertEqual(profile["endValue"], 25.0)
+
+        empty_payload = build_speedscope_profile("", name="Empty")
+        self.assertEqual(empty_payload["shared"]["frames"], [])
+        self.assertEqual(empty_payload["profiles"][0]["unit"], "none")
+        self.assertEqual(empty_payload["profiles"][0]["endValue"], 0.0)
 
 
 if __name__ == "__main__":

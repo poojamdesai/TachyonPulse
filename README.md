@@ -103,6 +103,7 @@ All settings are optional and read from `TACHYONPULSE_*` environment variables:
 - `GET /snapshots/{snapshot_id}/folded` — Export raw folded-stack text download.
 - `GET /snapshots/{snapshot_id}/flamegraph` — Nested JSON tree (`name`, `value`, `self_value`, `children`) for flamegraph UI rendering.
 - `GET /snapshots/{snapshot_id}/hotspots?limit=20` — Top frames ranked by self and inclusive sample counts/percentages.
+- `GET /snapshots/{snapshot_id}/speedscope` — Export a Speedscope-compatible sampled profile JSON document.
 - `GET /snapshots/{baseline_id}/diff/{target_id}` — Compare two snapshots by stack and leaf-frame deltas.
 
 ## Run tests

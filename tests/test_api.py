@@ -196,6 +196,20 @@ class BackendApiTests(unittest.TestCase):
             self.assertEqual(snap["source"], "benchmark")
             self.assertEqual(snap["label"], "Bench capture")
 
+            speedscope = client.get(f"/snapshots/{snap['id']}/speedscope")
+            self.assertEqual(speedscope.status_code, 200)
+            sc_data = speedscope.json()
+            self.assertEqual(
+                sc_data["$schema"],
+                "https://www.speedscope.app/file-format-schema.json",
+            )
+            self.assertEqual(sc_data["name"], "Bench capture")
+            self.assertEqual(sc_data["profiles"][0]["unit"], "milliseconds")
+            self.assertEqual(
+                client.get("/snapshots/missing-id/speedscope").status_code,
+                404,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

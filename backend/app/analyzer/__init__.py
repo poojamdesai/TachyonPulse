@@ -2,6 +2,7 @@
 
 from backend.app.analyzer.folded import (
     build_flamegraph_tree,
+    build_speedscope_profile,
     compile_folded_stacks,
     count_samples,
     diff_folded_stacks,
@@ -14,6 +15,7 @@ __all__ = [
     "ProfileSnapshot",
     "SnapshotStore",
     "build_flamegraph_tree",
+    "build_speedscope_profile",
     "compile_folded_stacks",
     "count_samples",
     "diff_folded_stacks",

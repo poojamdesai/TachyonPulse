@@ -12,6 +12,7 @@ from fastapi.responses import PlainTextResponse
 
 from backend.app.analyzer.folded import (
     build_flamegraph_tree,
+    build_speedscope_profile,
     compile_folded_stacks,
     diff_folded_stacks,
     summarize_hotspots,
@@ -46,6 +47,7 @@ from backend.app.schemas import (
     SnapshotDetailResponse,
     SnapshotDiffResponse,
     SnapshotSummaryResponse,
+    SpeedscopeExportResponse,
     TasksResponse,
     UpdateSnapshotRequest,
 )
@@ -546,6 +548,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 **summary,
             }
         )
+
+    @app.get(
+        "/snapshots/{snapshot_id}/speedscope",
+        response_model=SpeedscopeExportResponse,
+        response_model_by_alias=True,
+        tags=["analysis"],
+    )
+    async def snapshot_speedscope(snapshot_id: str) -> SpeedscopeExportResponse:
+        store: SnapshotStore = app.state.snapshot_store
+        snapshot = _require_snapshot(store, snapshot_id)
+        payload = build_speedscope_profile(
+            snapshot.folded_stacks,
+            name=snapshot.label,
+            sampling_interval_ms=snapshot.sampling_interval_ms,
+        )
+        return SpeedscopeExportResponse.model_validate(payload)
 
     @app.get(
         "/snapshots/{baseline_id}/diff/{target_id}",

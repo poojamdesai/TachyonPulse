@@ -216,3 +216,53 @@ def diff_folded_stacks(
         "stack_deltas": stack_deltas[:max_items],
         "frame_deltas": frame_deltas[:max_items],
     }
+
+
+def build_speedscope_profile(
+    folded_stacks: str,
+    *,
+    name: str = "TachyonPulse Profile",
+    sampling_interval_ms: float | None = None,
+) -> dict[str, Any]:
+    """Convert folded-stack text into a Speedscope sampled profile JSON payload."""
+    parsed = parse_folded_stacks(folded_stacks)
+    frame_indices: dict[str, int] = {}
+    frames: list[dict[str, str]] = []
+    samples: list[list[int]] = []
+    weights: list[float] = []
+
+    use_ms = sampling_interval_ms is not None and sampling_interval_ms > 0
+    unit = "milliseconds" if use_ms else "none"
+    multiplier = float(sampling_interval_ms) if use_ms else 1.0
+
+    for stack, count in parsed.items():
+        stack_indices: list[int] = []
+        for frame in stack:
+            idx = frame_indices.get(frame)
+            if idx is None:
+                idx = len(frames)
+                frame_indices[frame] = idx
+                frames.append({"name": frame})
+            stack_indices.append(idx)
+        samples.append(stack_indices)
+        weights.append(count * multiplier)
+
+    end_value = float(sum(weights))
+    return {
+        "$schema": "https://www.speedscope.app/file-format-schema.json",
+        "exporter": "TachyonPulse",
+        "name": name,
+        "activeProfileIndex": 0,
+        "shared": {"frames": frames},
+        "profiles": [
+            {
+                "type": "sampled",
+                "name": name,
+                "unit": unit,
+                "startValue": 0.0,
+                "endValue": end_value,
+                "samples": samples,
+                "weights": weights,
+            }
+        ],
+    }

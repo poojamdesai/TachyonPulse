@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HealthResponse(BaseModel):
@@ -211,3 +211,35 @@ class BenchmarkResponse(BaseModel):
     p50_ms: float
     p99_ms: float
     snapshot: SnapshotCreatedResponse | None = None
+
+
+class SpeedscopeFrame(BaseModel):
+    name: str
+
+
+class SpeedscopeShared(BaseModel):
+    frames: list[SpeedscopeFrame] = Field(default_factory=list)
+
+
+class SpeedscopeSampledProfile(BaseModel):
+    type: str = "sampled"
+    name: str
+    unit: str
+    startValue: float = 0.0
+    endValue: float
+    samples: list[list[int]] = Field(default_factory=list)
+    weights: list[float] = Field(default_factory=list)
+
+
+class SpeedscopeExportResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    schema_url: str = Field(
+        default="https://www.speedscope.app/file-format-schema.json",
+        alias="$schema",
+    )
+    exporter: str = "TachyonPulse"
+    name: str
+    activeProfileIndex: int = 0
+    shared: SpeedscopeShared
+    profiles: list[SpeedscopeSampledProfile]
