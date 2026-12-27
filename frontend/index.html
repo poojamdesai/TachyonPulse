@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>TachyonPulse | Performance Monitor</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+    <header>
+        <h1>⚡ TachyonPulse</h1>
+        <p>Python Performance Monitoring Dashboard</p>
+        <span id="status">Connecting...</span>
+    </header>
+
+    <main>
+
+        <!-- Performance cards -->
+        <section class="cards">
+
+            <div class="card">
+                <h3>CPU Usage</h3>
+                <p id="cpu">--</p>
+            </div>
+
+            <div class="card">
+                <h3>Memory Usage</h3>
+                <p id="memory">--</p>
+            </div>
+
+            <div class="card">
+                <h3>Available Profiles</h3>
+                <p id="profileCount">--</p>
+            </div>
+
+        </section>
+
+        <!-- CPU graph -->
+        <section class="panel">
+            <h2>Live CPU Usage</h2>
+            <div class="chart-container">
+                <canvas id="cpuChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Memory graph -->
+        <section class="panel">
+            <h2>Live Memory Usage</h2>
+            <div class="chart-container">
+                <canvas id="memoryChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Profile history -->
+        <section class="panel">
+            <h2>Profile History</h2>
+            <ul id="profiles"></ul>
+        </section>
+
+        <!-- Differential report -->
+        <section class="panel">
+            <h2>Differential Report</h2>
+            <pre id="report">Loading report...</pre>
+        </section>
+
+    </main>
+
+    <footer>
+        <p>⚡ TachyonPulse Performance Monitoring System</p>
+    </footer>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
