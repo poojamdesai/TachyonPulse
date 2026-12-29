@@ -1,0 +1,358 @@
+
+/* ==========================================
+   TACHYONPULSE - PROFESSIONAL DASHBOARD
+========================================== */
+
+:root {
+    --background: #080e1c;
+    --card: #151f33;
+    --card-hover: #19263d;
+    --border: #2b3b58;
+    --blue: #66a5ff;
+    --blue-button: #2878e7;
+    --text: #e8edf6;
+    --muted: #a5b1c4;
+    --green: #34d399;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--background);
+    color: var(--text);
+    font-family: "Segoe UI", Arial, sans-serif;
+    min-height: 100vh;
+    line-height: 1.6;
+}
+
+/* HEADER */
+
+.header {
+    width: 100%;
+    padding: 24px 4%;
+    background: #121e36;
+    border-bottom: 1px solid var(--border);
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.header h1 {
+    color: var(--blue);
+    font-size: 30px;
+    font-weight: 750;
+}
+
+.header p {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.connection {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    background: orange;
+    border-radius: 50%;
+}
+
+.status-dot.connected {
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+}
+
+.status-dot.disconnected {
+    background: #ef4444;
+}
+
+/* MAIN CONTAINER */
+
+.container {
+    width: 94%;
+    max-width: 1600px;
+    margin: 45px auto;
+}
+
+/* SECTION HEADINGS */
+
+.section-title {
+    font-size: 26px;
+    font-weight: 700;
+    margin: 38px 0 22px;
+    color: var(--text);
+}
+
+/* COMMON PANEL */
+
+.panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 30px;
+    margin-bottom: 28px;
+}
+
+.panel h2 {
+    font-size: 22px;
+    margin-bottom: 10px;
+}
+
+.panel p {
+    color: var(--muted);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+/* CPU TEST */
+
+.cpu-test {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 25px;
+    padding: 32px;
+    border-left: 4px solid var(--blue);
+}
+
+.cpu-test > div {
+    flex: 1 1 250px;
+}
+
+#cpuTestStatus {
+    margin-top: 12px;
+    color: var(--green);
+    font-size: 14px;
+}
+
+/* BUTTON */
+
+button {
+    background: var(--blue-button);
+    color: white;
+    border: none;
+    border-radius: 9px;
+    padding: 14px 25px;
+    min-height: 46px;
+    font-size: 15px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: 0.25s;
+}
+
+button:hover {
+    background: #1d63c4;
+    transform: translateY(-2px);
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* ==========================================
+   PERFORMANCE STATISTIC CARDS
+========================================== */
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 30px;
+    width: 100%;
+}
+
+.stat-card {
+    background: #151f33;
+    border: 1px solid #2b3b58;
+    border-radius: 20px;
+
+    min-height: 195px;
+    padding: 35px 38px;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    margin: 0;
+    transition: 0.25s ease;
+}
+
+.stat-card:hover {
+    background: var(--card-hover);
+    border-color: #4778b8;
+    transform: translateY(-3px);
+}
+
+.stat-card p {
+    color: #a5b1c4;
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 20px;
+}
+
+.stat-card h2 {
+    color: #66a5ff;
+    font-size: 52px;
+    line-height: 1.2;
+    font-weight: 750;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.stat-card span {
+    display: none;
+}
+
+/* LIVE CHARTS */
+
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 25px;
+}
+
+.chart-panel h3 {
+    color: var(--text);
+    font-size: 19px;
+    margin-bottom: 25px;
+}
+
+.chart-container {
+    position: relative;
+    width: 100%;
+    height: 300px;
+}
+
+/* PROFILE HISTORY */
+
+.profile-list {
+    margin: 20px 0 0 22px;
+    color: var(--text);
+}
+
+.profile-list li {
+    padding: 12px 5px;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+
+/* DIFFERENTIAL REPORT */
+
+#report {
+    margin-top: 20px;
+    padding: 25px;
+    background: #090f1c;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+
+    color: #93c5fd;
+    font-family: Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.8;
+
+    white-space: pre-wrap;
+    overflow-x: auto;
+    overflow-wrap: anywhere;
+}
+
+/* FLAMEGRAPH BUTTON */
+
+.flamegraph-button {
+    display: inline-block;
+    margin-top: 20px;
+    padding: 14px 26px;
+
+    background: var(--blue-button);
+    color: white;
+    text-decoration: none;
+
+    border-radius: 9px;
+    font-weight: 650;
+    transition: 0.25s;
+}
+
+.flamegraph-button:hover {
+    background: #1d63c4;
+    transform: translateY(-2px);
+}
+
+/* FOOTER */
+
+footer {
+    padding: 28px;
+    margin-top: 45px;
+    text-align: center;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+}
+
+/* TABLET */
+
+@media (max-width: 900px) {
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* MOBILE */
+
+@media (max-width: 550px) {
+    .container {
+        width: 94%;
+        margin: 25px auto;
+    }
+
+    .stats-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .stat-card {
+        min-height: 155px;
+        padding: 25px;
+    }
+
+    .stat-card h2 {
+        font-size: 40px;
+    }
+
+    .cpu-test {
+        align-items: stretch;
+    }
+
+    .cpu-test button {
+        width: 100%;
+    }
+
+    .header h1 {
+        font-size: 25px;
+    }
+
+    .chart-container {
+        height: 240px;
+    }
+
+    .panel {
+        padding: 20px;
+    }
+}
