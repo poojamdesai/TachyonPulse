@@ -196,6 +196,31 @@ class BackendApiTests(unittest.TestCase):
             self.assertEqual(snap["source"], "benchmark")
             self.assertEqual(snap["label"], "Bench capture")
 
+            report = client.get(f"/snapshots/{snap['id']}/report.html")
+            self.assertEqual(report.status_code, 200)
+            self.assertIn("text/html", report.headers["content-type"])
+            self.assertIn("TachyonPulse Performance Report: Bench capture", report.text)
+
+    def test_dashboard_cpu_spike_and_live_websocket_stream(self) -> None:
+        with self._client() as client:
+            home = client.get("/")
+            self.assertEqual(home.status_code, 200)
+            self.assertIn("TachyonPulse Live APM Dashboard", home.text)
+
+            dash = client.get("/dashboard")
+            self.assertEqual(dash.status_code, 200)
+
+            spike = client.get("/cpu-spike", params={"duration_ms": 25})
+            self.assertEqual(spike.status_code, 200)
+            self.assertGreaterEqual(spike.json()["elapsed_ms"], 15.0)
+
+            with client.websocket_connect("/ws/live?interval_s=0.2") as ws:
+                telemetry = ws.receive_json()
+                self.assertIn("event_loop", telemetry)
+                self.assertIn("profiler", telemetry)
+                self.assertIn("snapshot_count", telemetry)
+                self.assertIn("task_count", telemetry)
+
 
 if __name__ == "__main__":
     unittest.main()

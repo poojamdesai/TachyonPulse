@@ -29,6 +29,24 @@ async def handle_request(blocking_ms: float = 50) -> float:
     return time.perf_counter() - started
 
 
+def _cpu_spin(duration_ms: float) -> float:
+    """Run synchronous CPU-bound math work on the calling thread."""
+    deadline = time.perf_counter() + (duration_ms / 1000.0)
+    acc = 0.0
+    counter = 1
+    while time.perf_counter() < deadline:
+        acc += math.sqrt(counter) * math.sin(counter)
+        counter += 1
+    return acc
+
+
+async def run_cpu_spike(duration_ms: float = 50) -> float:
+    """Trigger a deliberate synchronous CPU spike on the event loop."""
+    started = time.perf_counter()
+    _cpu_spin(duration_ms)
+    return time.perf_counter() - started
+
+
 async def run_benchmark(
     requests: int, concurrency: int, blocking_ms: float
 ) -> dict[str, int | float | str]:

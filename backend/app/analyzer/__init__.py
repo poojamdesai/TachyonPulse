@@ -8,12 +8,14 @@ from backend.app.analyzer.folded import (
     parse_folded_stacks,
     summarize_hotspots,
 )
+from backend.app.analyzer.report import build_html_report
 from backend.app.analyzer.snapshot import ProfileSnapshot, SnapshotStore
 
 __all__ = [
     "ProfileSnapshot",
     "SnapshotStore",
     "build_flamegraph_tree",
+    "build_html_report",
     "compile_folded_stacks",
     "count_samples",
     "diff_folded_stacks",

@@ -78,9 +78,12 @@ All settings are optional and read from `TACHYONPULSE_*` environment variables:
 ## API endpoints
 
 ### Workload & benchmarks
+- `GET /` / `GET /dashboard` — Live APM Dashboard UI (real-time blocker alerts, interactive flamegraph with search filter, differential analysis, and report exports).
 - `GET /health` — Health check (`{"status": "ok"}`).
 - `GET /block?blocking_ms=50` — Trigger a deliberate synchronous blocker (0–2000 ms).
+- `GET /cpu-spike?duration_ms=50` — Trigger a deliberate synchronous CPU-bound spike (0–2000 ms).
 - `POST /benchmark` — Run a concurrent in-process benchmark (`profile: true` automatically captures a snapshot).
+- `WS /ws/live` & `GET /stream/live` — Live 2-second telemetry streams (event-loop blocker alerts, profiler status, snapshot/task counts).
 
 ### Event-loop diagnostics
 - `GET /diagnostics/event-loop` — Stall counters, recent stall events (including captured `top_frame` and `stack` when available), and `top_blockers` summary.
@@ -103,6 +106,7 @@ All settings are optional and read from `TACHYONPULSE_*` environment variables:
 - `GET /snapshots/{snapshot_id}/folded` — Export raw folded-stack text download.
 - `GET /snapshots/{snapshot_id}/flamegraph` — Nested JSON tree (`name`, `value`, `self_value`, `children`) for flamegraph UI rendering.
 - `GET /snapshots/{snapshot_id}/hotspots?limit=20` — Top frames ranked by self and inclusive sample counts/percentages.
+- `GET /snapshots/{snapshot_id}/report.html` — Export a self-contained interactive HTML performance report.
 - `GET /snapshots/{baseline_id}/diff/{target_id}` — Compare two snapshots by stack and leaf-frame deltas.
 
 ## Run tests

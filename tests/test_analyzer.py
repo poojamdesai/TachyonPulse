@@ -3,6 +3,7 @@ import unittest
 from backend.app.analyzer import (
     SnapshotStore,
     build_flamegraph_tree,
+    build_html_report,
     compile_folded_stacks,
     count_samples,
     diff_folded_stacks,
@@ -112,6 +113,23 @@ class AnalyzerTests(unittest.TestCase):
             SnapshotStore(max_snapshots=0)
         with self.assertRaises(ValueError):
             store.update_label(third.id, "   ")
+
+    def test_build_html_report_renders_escaped_metadata_and_hotspots(self) -> None:
+        store = SnapshotStore()
+        snap = store.create(
+            "Report <Test>",
+            "main;_decode_payload 3\nmain;health 1",
+            source="profiler",
+            duration_ms=120.5,
+            sampling_interval_ms=5.0,
+        )
+        tree = build_flamegraph_tree(snap.folded_stacks)
+        hotspots = summarize_hotspots(snap.folded_stacks)
+        report = build_html_report(snap, hotspots, tree)
+        self.assertIn("TachyonPulse Performance Report: Report &lt;Test&gt;", report)
+        self.assertIn("_decode_payload", report)
+        self.assertIn("120.5 ms", report)
+        self.assertIn("5.0 ms", report)
 
 
 if __name__ == "__main__":

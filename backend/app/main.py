@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager, suppress
-from typing import AsyncGenerator
+import json
+from pathlib import Path
+from typing import Any, AsyncGenerator
 
-from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 
 from backend.app.analyzer.folded import (
     build_flamegraph_tree,
@@ -16,6 +18,7 @@ from backend.app.analyzer.folded import (
     diff_folded_stacks,
     summarize_hotspots,
 )
+from backend.app.analyzer.report import build_html_report
 from backend.app.analyzer.snapshot import ProfileSnapshot, SnapshotStore
 from backend.app.config import Settings
 from backend.app.monitoring.event_loop import EventLoopBlockerDetector
@@ -49,7 +52,9 @@ from backend.app.schemas import (
     TasksResponse,
     UpdateSnapshotRequest,
 )
-from backend.app.workload import handle_request, run_benchmark
+from backend.app.workload import handle_request, run_benchmark, run_cpu_spike
+
+_DASHBOARD_PATH = Path(__file__).resolve().parent / "static" / "dashboard.html"
 
 _DEMO_SAMPLES: tuple[list[str], ...] = (
     ["uvicorn", "route", "handle_request", "time.sleep"],
@@ -141,6 +146,27 @@ def _save_capture_snapshot(
     )
 
 
+def _build_live_telemetry(app: FastAPI) -> dict[str, Any]:
+    """Assemble live diagnostics, profiler status, and task count for streams."""
+    detector: EventLoopBlockerDetector = app.state.event_loop_detector
+    profiler: InProcessSamplingProfiler = app.state.profiler
+    store: SnapshotStore = app.state.snapshot_store
+    diag = detector.diagnostics()
+    status = profiler.status()
+    return {
+        "event_loop": {
+            "threshold_ms": diag["threshold_ms"],
+            "event_count": diag["event_count"],
+            "last_blocker_ms": diag["last_blocker_ms"],
+            "max_blocker_ms": diag["max_blocker_ms"],
+            "top_blockers": diag["top_blockers"],
+        },
+        "profiler": _to_status_response(status).model_dump(),
+        "snapshot_count": store.count(),
+        "task_count": len(inspect_asyncio_tasks()),
+    }
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the TachyonPulse FastAPI application."""
     runtime_settings = settings or Settings.from_env()
@@ -190,6 +216,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     # ------------------------------------------------------------------
+    # Dashboard UI & live telemetry streaming
+    # ------------------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse, tags=["dashboard"], include_in_schema=False)
+    @app.get("/dashboard", response_class=HTMLResponse, tags=["dashboard"])
+    async def dashboard() -> HTMLResponse:
+        return HTMLResponse(_DASHBOARD_PATH.read_text(encoding="utf-8"))
+
+    @app.get("/stream/live", tags=["streaming"])
+    async def stream_live(
+        interval_s: float = Query(default=2.0, ge=0.2, le=30.0),
+    ) -> StreamingResponse:
+        async def event_generator() -> AsyncGenerator[str, None]:
+            while True:
+                payload = json.dumps(_build_live_telemetry(app))
+                yield f"data: {payload}\n\n"
+                await asyncio.sleep(interval_s)
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.websocket("/ws/live")
+    async def websocket_live(
+        websocket: WebSocket,
+        interval_s: float = Query(default=2.0, ge=0.2, le=30.0),
+    ) -> None:
+        await websocket.accept()
+        try:
+            while True:
+                await websocket.send_json(_build_live_telemetry(app))
+                await asyncio.sleep(interval_s)
+        except WebSocketDisconnect:
+            return
+
+    # ------------------------------------------------------------------
     # Health & workload target
     # ------------------------------------------------------------------
 
@@ -204,6 +268,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         elapsed_seconds = await handle_request(blocking_ms)
         return BlockResponse(
             blocking_ms=blocking_ms,
+            elapsed_ms=elapsed_seconds * 1000,
+        )
+
+    @app.get("/cpu-spike", response_model=BlockResponse, tags=["workload"])
+    async def cpu_spike(
+        duration_ms: float = Query(default=50, ge=0, le=2000),
+    ) -> BlockResponse:
+        elapsed_seconds = await run_cpu_spike(duration_ms)
+        return BlockResponse(
+            blocking_ms=duration_ms,
             elapsed_ms=elapsed_seconds * 1000,
         )
 
@@ -545,6 +619,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "snapshot_id": snapshot.id,
                 **summary,
             }
+        )
+
+    @app.get("/snapshots/{snapshot_id}/report.html", response_class=HTMLResponse, tags=["analysis"])
+    async def snapshot_html_report(snapshot_id: str) -> HTMLResponse:
+        store: SnapshotStore = app.state.snapshot_store
+        snapshot = _require_snapshot(store, snapshot_id)
+        tree = build_flamegraph_tree(snapshot.folded_stacks)
+        hotspots = summarize_hotspots(snapshot.folded_stacks, limit=30)
+        html_content = build_html_report(snapshot, hotspots, tree)
+        return HTMLResponse(
+            html_content,
+            headers={
+                "Content-Disposition": f'attachment; filename="tachyonpulse-{snapshot.id}.html"'
+            },
         )
 
     @app.get(

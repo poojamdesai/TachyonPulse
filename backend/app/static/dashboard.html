@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TachyonPulse APM Dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090e1a;
+      --panel: #11182b;
+      --panel-alt: #162038;
+      --border: #253356;
+      --text: #e6ecff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #f87171;
+      --warn: #fbbf24;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 22px; }
+    h2 { margin: 0 0 12px 0; font-size: 16px; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+    .badge.alert { color: var(--danger); border-color: rgba(248, 113, 113, 0.5); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    button, a.btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); }
+    button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+    input, select {
+      background: #0b1222;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    .alert-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      color: #fecaca;
+      font-size: 13px;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .stat {
+      background: var(--panel-alt);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .stat span { display: block; color: var(--muted); font-size: 11px; }
+    .stat strong { font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td {
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); }
+    .fg-row { position: relative; height: 22px; margin-bottom: 2px; }
+    .fg-bar {
+      position: absolute;
+      height: 20px;
+      line-height: 20px;
+      font-size: 11px;
+      padding: 0 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-radius: 3px;
+      color: #090e1a;
+      font-weight: 600;
+      border: 1px solid rgba(9, 14, 26, 0.35);
+    }
+    .fg-bar.dim { opacity: 0.25; }
+    .fg-bar.match { outline: 2px solid #ffffff; }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>TachyonPulse Live APM Dashboard</h1>
+        <div class="subtitle">Event-loop stall detection, live flamegraphs, differential analysis, and HTML reports</div>
+      </div>
+      <div>
+        <span id="stream-badge" class="badge">Connecting stream...</span>
+        <a class="btn" href="/docs" target="_blank">OpenAPI Docs</a>
+      </div>
+    </header>
+
+    <div id="blocker-alert" class="alert-box"></div>
+
+    <div class="card">
+      <h2>Workload &amp; Profiler Controls</h2>
+      <div class="controls">
+        <button class="primary" onclick="captureProfile()">Capture 250ms Profile</button>
+        <button onclick="runBenchmark()">Run Benchmark (20x5)</button>
+        <button onclick="triggerBlock()">Trigger 60ms Block</button>
+        <button onclick="triggerCpuSpike()">Trigger 60ms CPU Spike</button>
+        <button onclick="resetDiagnostics()">Reset Stall History</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Stall Events</span><strong id="stat-stalls">0</strong></div>
+        <div class="stat"><span>Max Lag</span><strong id="stat-max-lag">0 ms</strong></div>
+        <div class="stat"><span>Active Tasks</span><strong id="stat-tasks">0</strong></div>
+        <div class="stat"><span>Snapshots</span><strong id="stat-snapshots">0</strong></div>
+        <div class="stat"><span>Profiler</span><strong id="stat-profiler">idle</strong></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Top Event-Loop Blockers</h2>
+        <table>
+          <thead><tr><th>Culprit Frame</th><th>Count</th><th>Max Lag</th></tr></thead>
+          <tbody id="blockers-body"><tr><td colspan="3" class="muted">No stalls detected yet.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Differential Analysis (Before vs. After)</h2>
+        <div class="controls">
+          <select id="diff-base"></select>
+          <select id="diff-target"></select>
+          <button onclick="runDiff()">Compare</button>
+        </div>
+        <div id="diff-summary" class="muted">Select two snapshots to compare CPU sample deltas.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Interactive Flamegraph &amp; Snapshot Export</h2>
+      <div class="controls">
+        <select id="snapshot-select" onchange="loadSelectedSnapshot()"></select>
+        <input id="fg-search" type="search" placeholder="Filter frames (e.g. _decode_payload, sleep)..." oninput="renderCurrentFlamegraph()" />
+        <a id="export-html" class="btn" href="#" target="_blank">Export HTML Report</a>
+        <a id="export-folded" class="btn" href="#" target="_blank">Export .folded</a>
+      </div>
+      <div id="flamegraph" class="muted">Capture or run a benchmark to render a flamegraph.</div>
+    </div>
+  </div>
+
+  <script>
+    let currentTree = null;
+    let snapshots = [];
+
+    function colorFor(name) {
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+      return `hsl(${15 + (Math.abs(hash) % 35)}, 88%, 62%)`;
+    }
+
+    function renderCurrentFlamegraph() {
+      const container = document.getElementById("flamegraph");
+      if (!currentTree || !currentTree.value) {
+        container.textContent = "No samples in selected snapshot.";
+        return;
+      }
+      container.innerHTML = "";
+      const total = currentTree.value;
+      const levels = [];
+      function walk(node, depth, offset) {
+        if (!levels[depth]) levels[depth] = [];
+        levels[depth].push({ node, offset });
+        let childOffset = offset;
+        for (const child of node.children || []) {
+          walk(child, depth + 1, childOffset);
+          childOffset += child.value;
+        }
+      }
+      walk(currentTree, 0, 0);
+      const q = document.getElementById("fg-search").value.trim().toLowerCase();
+      for (let depth = levels.length - 1; depth >= 0; depth--) {
+        const row = document.createElement("div");
+        row.className = "fg-row";
+        for (const item of levels[depth]) {
+          const widthPct = (item.node.value / total) * 100;
+          if (widthPct < 0.25) continue;
+          const bar = document.createElement("div");
+          bar.className = "fg-bar";
+          if (q) bar.classList.add(item.node.name.toLowerCase().includes(q) ? "match" : "dim");
+          bar.style.left = `${(item.offset / total) * 100}%`;
+          bar.style.width = `${widthPct}%`;
+          bar.style.background = colorFor(item.node.name);
+          bar.title = `${item.node.name} (${item.node.value} samples, self ${item.node.self_value})`;
+          bar.textContent = item.node.name;
+          row.appendChild(bar);
+        }
+        container.appendChild(row);
+      }
+    }
+
+    function applyTelemetry(data) {
+      document.getElementById("stat-stalls").textContent = data.event_loop.event_count;
+      document.getElementById("stat-max-lag").textContent = `${data.event_loop.max_blocker_ms.toFixed(1)} ms`;
+      document.getElementById("stat-tasks").textContent = data.task_count;
+      document.getElementById("stat-snapshots").textContent = data.snapshot_count;
+      document.getElementById("stat-profiler").textContent = data.profiler.running ? `running (${data.profiler.sample_count})` : "idle";
+
+      const alertBox = document.getElementById("blocker-alert");
+      const top = data.event_loop.top_blockers || [];
+      if (top.length > 0) {
+        alertBox.style.display = "block";
+        alertBox.textContent = `Event-Loop Blocker Alert: ${top[0].top_frame} blocked the loop ${top[0].count}x (max ${top[0].max_lag_ms.toFixed(1)} ms)`;
+      } else {
+        alertBox.style.display = "none";
+      }
+
+      const tbody = document.getElementById("blockers-body");
+      if (top.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="muted">No stalls detected yet.</td></tr>';
+      } else {
+        tbody.innerHTML = top.slice(0, 8).map((b) =>
+          `<tr><td><code>${b.top_frame}</code></td><td>${b.count}</td><td>${b.max_lag_ms.toFixed(1)} ms</td></tr>`
+        ).join("");
+      }
+    }
+
+    async function refreshSnapshots(selectId) {
+      const res = await fetch("/snapshots");
+      snapshots = await res.json();
+      const sel = document.getElementById("snapshot-select");
+      const base = document.getElementById("diff-base");
+      const target = document.getElementById("diff-target");
+      const opts = snapshots.map((s) => `<option value="${s.id}">${s.label} (${s.sample_count} samples)</option>`).join("");
+      sel.innerHTML = opts;
+      base.innerHTML = opts;
+      target.innerHTML = opts;
+      if (selectId) sel.value = selectId;
+      if (snapshots.length >= 2) {
+        base.value = snapshots[1].id;
+        target.value = snapshots[0].id;
+      }
+      if (sel.value) await loadSelectedSnapshot();
+    }
+
+    async function loadSelectedSnapshot() {
+      const id = document.getElementById("snapshot-select").value;
+      if (!id) return;
+      document.getElementById("export-html").href = `/snapshots/${id}/report.html`;
+      document.getElementById("export-folded").href = `/snapshots/${id}/folded`;
+      const res = await fetch(`/snapshots/${id}/flamegraph`);
+      currentTree = await res.json();
+      renderCurrentFlamegraph();
+    }
+
+    async function captureProfile() {
+      const res = await fetch("/profiler/capture", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duration_ms: 250, interval_ms: 5, label: "Dashboard Capture" }),
+      });
+      const snap = await res.json();
+      await refreshSnapshots(snap.id);
+    }
+
+    async function runBenchmark() {
+      const res = await fetch("/benchmark", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requests: 20, concurrency: 5, blocking_ms: 20, profile: true }),
+      });
+      const data = await res.json();
+      await refreshSnapshots(data.snapshot ? data.snapshot.id : null);
+    }
+
+    async function triggerBlock() { await fetch("/block?blocking_ms=60"); }
+    async function triggerCpuSpike() { await fetch("/cpu-spike?duration_ms=60"); }
+    async function resetDiagnostics() { await fetch("/diagnostics/event-loop/reset", { method: "POST" }); }
+
+    async function runDiff() {
+      const base = document.getElementById("diff-base").value;
+      const target = document.getElementById("diff-target").value;
+      if (!base || !target) return;
+      const res = await fetch(`/snapshots/${base}/diff/${target}?limit=8`);
+      const diff = await res.json();
+      const deltas = (diff.frame_deltas || []).slice(0, 5).map(
+        (d) => `${d.frame}: ${d.delta > 0 ? "+" : ""}${d.delta}`
+      ).join(" | ");
+      document.getElementById("diff-summary").textContent =
+        `Total delta: ${diff.delta_total >= 0 ? "+" : ""}${diff.delta_total} samples. ${deltas || "No frame changes."}`;
+    }
+
+    function connectStream() {
+      const badge = document.getElementById("stream-badge");
+      const sse = new EventSource("/stream/live?interval_s=2");
+      sse.onopen = () => { badge.textContent = "Live Stream (2s)"; badge.className = "badge ok"; };
+      sse.onmessage = (event) => applyTelemetry(JSON.parse(event.data));
+      sse.onerror = () => { badge.textContent = "Stream Reconnecting..."; badge.className = "badge alert"; };
+    }
+
+    refreshSnapshots();
+    connectStream();
+  </script>
+</body>
+</html>
