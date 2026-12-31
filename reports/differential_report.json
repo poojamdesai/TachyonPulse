@@ -1,0 +1,33 @@
+{
+    "first_profile": {
+        "cpu_average": 0.0,
+        "memory_average": 25.21
+    },
+    "second_profile": {
+        "cpu_average": 0.64,
+        "memory_average": 58.41
+    },
+    "difference": {
+        "cpu": 0.64,
+        "memory": 33.2
+    },
+    "stack_comparison": {
+        "available": true,
+        "total_observations": 270,
+        "unique_stack_paths": 3,
+        "top_stack_paths": [
+            {
+                "stack": "MainThread;stacks;run_endpoint_function;app;app;wrapped_app;app;handle;handle;app;__call__;__call__;wrapped_app;__call__;simple_response;__call__;__call__;__call__;__call__;__call__;__call__;__call__;run_asgi;_run;_run_once;run_forever;run_until_complete;run;run;run;run;main;invoke;invoke;main;__call__;<module>",
+                "samples": 90
+            },
+            {
+                "stack": "asyncio_0;_worker;run",
+                "samples": 90
+            },
+            {
+                "stack": "asyncio_1;_worker;run",
+                "samples": 90
+            }
+        ]
+    }
+}
